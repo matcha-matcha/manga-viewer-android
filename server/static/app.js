@@ -411,17 +411,36 @@ function displayCard() {
   );
 }
 
+function versionBlock(st) {
+  const appLine = window.MangaApp && window.MangaApp.appBuild ? `スマホアプリ: build ${window.MangaApp.appBuild()}` : "表示画面: サーバーと同じ版(自動で最新になります)";
+  const out = h("div", { class: "stat" }, appLine, h("br"), `サーバー: v${st.version}${st.build ? " (build " + st.build + ")" : ""}`);
+  const res = h("div", { class: "stat", style: "margin-top:8px" });
+  const btn = h("button", { class: "btn pri", onclick: async () => {
+    res.className = "stat"; res.textContent = "最新のプログラムを確認中…";
+    let u = null;
+    try { u = await API("/api/update/check", {}); } catch (e) {}
+    const lines = [];
+    if (u && u.error) lines.push("サーバーの最新版を確認できません: " + u.error);
+    else if (u && u.available) lines.push(`🔔 サーバーに新しい版 (build ${u.latest}) があります。サーバーのPCのタスクトレイ →「更新を確認してインストール」で更新してください。`);
+    else if (u) lines.push("サーバーは最新です。");
+    res.className = u && u.available ? "stat ok" : "stat";
+    res.textContent = lines.join("\n");
+    if (window.MangaApp && window.MangaApp.checkUpdate) window.MangaApp.checkUpdate();    // アプリ側: 新しければ「更新しますか?」を表示
+  } }, "最新のプログラムを確認");
+  return h("div", { class: "rowcol" }, out, h("div", { style: "padding-top:10px" }, btn), res);
+}
+
 /* 端末(クライアント)の設定: 画面表示と接続先だけ */
 async function showClientSettings(st) {
   const back = h("div", { class: "topbar" }, h("button", { class: "btn sm", onclick: () => { location.hash = sessionStorage.getItem("mv_last") || "#/b/"; } }, "← 戻る"), h("b", null, "設定"));
   $app.replaceChildren(back, h("div", { class: "set" },
     displayCard(),
+    h("div", { class: "card" }, h("h3", null, "ℹ バージョン情報 / 更新"), versionBlock(st)),
     h("div", { class: "card" }, h("h3", null, "🔌 接続先サーバー"),
       h("div", { class: "rowcol" },
-        h("div", { class: "stat" }, `サーバー名: ${st.name || "-"}`, h("br"), `アドレス: ${location.host}`, h("br"), `サーバーのバージョン: v${st.version}${st.build ? " (build " + st.build + ")" : ""}`),
+        h("div", { class: "stat" }, `サーバー名: ${st.name || "-"}`, h("br"), `アドレス: ${location.host}`),
         window.MangaApp ? h("div", { style: "padding-top:10px" }, h("button", { class: "btn", onclick: () => window.MangaApp.changeServer() }, "🔍 ネットワークからサーバーを探し直す"),
-          h("div", { class: "hint", style: "padding-top:6px" }, "PCの入れ替えやIP変更があっても、同じサーバーは自動で見つけ直します"),
-          window.MangaApp.checkUpdate ? h("div", { style: "padding-top:10px" }, h("button", { class: "btn sm", onclick: () => window.MangaApp.checkUpdate() }, `📱 このアプリの更新を確認${window.MangaApp.appBuild ? " (build " + window.MangaApp.appBuild() + ")" : ""}`)) : null)
+          h("div", { class: "hint", style: "padding-top:6px" }, "PCの入れ替えやIP変更があっても、同じサーバーは自動で見つけ直します"))
           : h("div", { class: "hint", style: "padding-top:8px" }, "接続先を変えるときは、デスクトップの「まんがビューワー(サーバー選び直し)」を使ってください"))),
     h("div", { class: "card" }, h("h3", null, "ℹ サーバーの設定について"),
       h("div", { class: "rowcol hint" }, "マンガの置き場所・キャッシュ・再起動・更新などは、サーバーのPCのタスクトレイにあるアイコンを右クリック →「設定」で行います。この端末からは変更できません。"))));

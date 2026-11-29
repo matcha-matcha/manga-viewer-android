@@ -1580,9 +1580,9 @@ POST_ROUTES = {
 
 # ---------------------------------------------------------------- HTTP
 CTX = threading.local()
-ADMIN_GET = {"/api/settings", "/api/net/scan", "/api/net/shares", "/api/fs/list", "/api/update/check"}
+ADMIN_GET = {"/api/settings", "/api/net/scan", "/api/net/shares", "/api/fs/list"}
 ADMIN_POST = {"/api/settings", "/api/test_path", "/api/rescan", "/api/quit", "/api/restart", "/api/clear_cache",
-              "/api/update/check", "/api/update/apply", "/api/update/auto", "/api/net/login", "/api/net/verify"}
+              "/api/update/apply", "/api/update/auto", "/api/net/login", "/api/net/verify"}
 
 
 def is_local_client(h):
