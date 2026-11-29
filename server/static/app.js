@@ -391,6 +391,11 @@ function displayCard() {
   const fbtn = h("label", { class: "swl" }, fsw);
   return h("div", { class: "card" }, h("h3", null, "📖 表示(この端末のみ)"),
     row("全画面表示", fbtn, "Android(ウィンドウ表示のとき)はウィンドウの最大化ボタンも併用してください。PCは F キーでも切り替えられます"),
+    window.MangaApp && window.MangaApp.setOrientation ? row("画面の向き(このアプリ)", (() => {
+      const o = h("select", null, [["auto", "自動(端末まかせ)"], ["landscape", "横向きに固定"], ["portrait", "縦向きに固定"]].map(([v, t]) => h("option", { value: v, selected: window.MangaApp.getOrientation() === v }, t)));
+      o.addEventListener("change", () => window.MangaApp.setOrientation(o.value));
+      return o;
+    })(), "ミラーリングで横長のモニターに映すときは「横向きに固定」") : null,
     row("見開き/単ページ", sel("mode", [["auto", "自動(PC=見開き / タブレット・スマホ=単ページ)"], ["double", "常に見開き"], ["single", "常に単ページ"]])),
     row("綴じ方向", sel("binding", [["rtl", "右開き(日本のマンガ)"], ["ltr", "左開き"]])),
     row("表紙を単独で表示", pchk("coverAlone"), "見開き時、1ページ目を単独にして以降のペアをずらさない"),

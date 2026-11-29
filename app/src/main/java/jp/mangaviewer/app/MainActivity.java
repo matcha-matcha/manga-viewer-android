@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         sp = getSharedPreferences("mv", MODE_PRIVATE);
+        applyOrientation(sp.getString("orient", "auto"));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams lp = getWindow().getAttributes();
@@ -535,6 +536,13 @@ public class MainActivity extends Activity {
     }
 
 
+    private void applyOrientation(String m) {
+        int v = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        if ("landscape".equals(m)) v = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+        else if ("portrait".equals(m)) v = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT;
+        setRequestedOrientation(v);
+    }
+
     /** APKをアプリ内でダウンロードして、そのままインストール画面を開く */
     private void installApk(final String url) {
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
@@ -700,6 +708,22 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------ Web → アプリ連携
     private class Bridge {
+        @JavascriptInterface
+        public String getOrientation() {
+            return sp.getString("orient", "auto");
+        }
+
+        @JavascriptInterface
+        public void setOrientation(final String m) {
+            sp.edit().putString("orient", m).apply();
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    applyOrientation(m);
+                }
+            });
+        }
+
         @JavascriptInterface
         public boolean isApp() {
             return true;
