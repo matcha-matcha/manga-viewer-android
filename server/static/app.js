@@ -202,7 +202,7 @@ async function showBrowse(path) {
   };
   render();
   let ban = null;
-  if (!path) { try { const st2 = await (await fetch("/api/status")).json(); if (st2.update) ban = h("div", { class: "updban", onclick: () => { location.hash = "#/s"; } }, "🔔 サーバーアプリの新しいバージョンがあります。タップして更新"); } catch (e) {} }
+  if (!path) { try { const st2 = await (await fetch("/api/status")).json(); if (st2.update && st2.local) ban = h("div", { class: "updban", onclick: () => { location.hash = "#/s"; } }, "🔔 サーバーアプリの新しいバージョンがあります。タップして更新"); } catch (e) {} }
   $app.replaceChildren(...[topbar(), ban, crumbs(path), body].filter(Boolean));
   window.scrollTo(0, 0);
 }
@@ -419,20 +419,9 @@ function displayCard() {
 function versionBlock(st) {
   const appLine = window.MangaApp && window.MangaApp.appBuild ? `スマホアプリ: build ${window.MangaApp.appBuild()}` : "表示画面: サーバーと同じ版(自動で最新になります)";
   const out = h("div", { class: "stat" }, appLine, h("br"), `サーバー: v${st.version}${st.build ? " (build " + st.build + ")" : ""}`);
-  const res = h("div", { class: "stat", style: "margin-top:8px" });
-  const btn = h("button", { class: "btn pri", onclick: async () => {
-    res.className = "stat"; res.textContent = "最新のプログラムを確認中…";
-    let u = null;
-    try { u = await API("/api/update/check", {}); } catch (e) {}
-    const lines = [];
-    if (u && u.error) lines.push("サーバーの最新版を確認できません: " + u.error);
-    else if (u && u.available) lines.push(`🔔 サーバーに新しい版 (build ${u.latest}) があります。サーバーのPCのタスクトレイ →「更新を確認してインストール」で更新してください。`);
-    else if (u) lines.push("サーバーは最新です。");
-    res.className = u && u.available ? "stat ok" : "stat";
-    res.textContent = lines.join("\n");
-    if (window.MangaApp && window.MangaApp.checkUpdate) window.MangaApp.checkUpdate();    // アプリ側: 新しければ「更新しますか?」を表示
-  } }, "最新のプログラムを確認");
-  return h("div", { class: "rowcol" }, out, h("div", { style: "padding-top:10px" }, btn), res);
+  const hasApp = window.MangaApp && window.MangaApp.checkUpdate;
+  const btn = hasApp ? h("button", { class: "btn pri", onclick: () => window.MangaApp.checkUpdate() }, "最新のプログラムを確認") : null;    // アプリの更新だけ。サーバーの更新はサーバーPC側で行う
+  return h("div", { class: "rowcol" }, out, btn ? h("div", { style: "padding-top:10px" }, btn) : null, h("div", { class: "hint", style: "padding-top:8px" }, "サーバーの更新はサーバーPCのタスクトレイから、アプリの更新はこの端末のアプリから、それぞれ別に行います"));
 }
 
 /* 端末(クライアント)の設定: 画面表示と接続先だけ */
