@@ -534,6 +534,86 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    /** APKをアプリ内でダウンロードして、そのままインストール画面を開く */
+    private void installApk(final String url) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "「このアプリからのインストールを許可」をオンにして、戻ってもう一度「更新」を押してください", Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+            }
+            return;
+        }
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this);
+        pd.setMessage("更新をダウンロード中...");
+        pd.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+        pd.setCancelable(false);
+        pd.setMax(100);
+        pd.show();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String err = null;
+                java.io.File f = new java.io.File(getCacheDir(), "update.apk");
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(8000);
+                    c.setReadTimeout(20000);
+                    c.setInstanceFollowRedirects(true);
+                    c.setRequestProperty("User-Agent", "MangaViewer");
+                    if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+                    final long total = c.getContentLengthLong();
+                    java.io.InputStream in = c.getInputStream();
+                    java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+                    byte[] buf = new byte[65536];
+                    long got = 0;
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        got += n;
+                        if (total > 0) {
+                            final int pc = (int) (got * 100 / total);
+                            ui.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    pd.setProgress(pc);
+                                }
+                            });
+                        }
+                    }
+                    out.close();
+                    in.close();
+                    c.disconnect();
+                } catch (Exception e) {
+                    err = String.valueOf(e.getMessage());
+                }
+                final String fe = err;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            pd.dismiss();
+                        } catch (Exception e) {
+                        }
+                        if (fe != null) {
+                            Toast.makeText(MainActivity.this, "ダウンロードに失敗しました (" + fe + ")", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        try {
+                            Intent it = new Intent(Intent.ACTION_VIEW);
+                            it.setDataAndType(Uri.parse("content://jp.mangaviewer.app.apk/update.apk"), "application/vnd.android.package-archive");
+                            it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(it);
+                        } catch (Exception e) {
+                            Toast.makeText(MainActivity.this, "インストール画面を開けません", Toast.LENGTH_LONG).show();
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
     /** GitHub の最新リリース(build-N)を調べ、新しければ「更新しますか?」を出す。manual=true は結果を必ず表示 */
     private void checkUpdate(final boolean manual) {
         long now = System.currentTimeMillis();
@@ -600,15 +680,11 @@ public class MainActivity extends Activity {
                         } else if (fb > mine) {
                             new AlertDialog.Builder(MainActivity.this)
                                     .setTitle("アプリの更新があります")
-                                    .setMessage("新しいバージョン (build " + fb + ") があります。\n今のバージョン: build " + mine + "\n\n「更新」を押すとダウンロードが始まります。終わったら通知かダウンロード一覧のファイルをタップしてインストールしてください。")
+                                    .setMessage("新しいバージョン (build " + fb + ") があります。\n今のバージョン: build " + mine + "\n\n「更新」を押すとアプリ内でダウンロードし、インストール画面が開きます。")
                                     .setPositiveButton("更新", new DialogInterface.OnClickListener() {
                                         @Override
                                         public void onClick(DialogInterface d, int w) {
-                                            try {
-                                                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fu)));
-                                            } catch (Exception e) {
-                                                Toast.makeText(MainActivity.this, "ブラウザを開けません", Toast.LENGTH_LONG).show();
-                                            }
+                                            installApk(fu);
                                         }
                                     })
                                     .setNegativeButton("あとで", null)
