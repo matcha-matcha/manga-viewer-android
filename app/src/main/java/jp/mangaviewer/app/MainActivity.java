@@ -205,6 +205,43 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------ 全画面(没入モード)
     private boolean immersive = true;
+    private boolean fsWin = false;     // ウィンドウ(デスクトップ表示)の全画面が受理された
+
+    /** 実際にバーが隠れているか(または全画面要求が通ったか) */
+    private boolean reallyFullscreen() {
+        if (fsWin) return true;
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsets wi = getWindow().getDecorView().getRootWindowInsets();
+            if (wi != null) {
+                return !wi.isVisible(android.view.WindowInsets.Type.statusBars())
+                        && !wi.isVisible(android.view.WindowInsets.Type.navigationBars());
+            }
+        }
+        return immersive;
+    }
+
+    /** Android 15+ のデスクトップ/マルチウィンドウ: ウィンドウ自体を全画面にするよう要求する(対応端末のみ) */
+    private void requestWindowFullscreen(final boolean on) {
+        if (android.os.Build.VERSION.SDK_INT < 35) return;
+        try {
+            android.os.OutcomeReceiver<Void, Throwable> rcv = new android.os.OutcomeReceiver<Void, Throwable>() {
+                @Override
+                public void onResult(Void v) {
+                    fsWin = on;
+                }
+
+                @Override
+                public void onError(Throwable t) {
+                    fsWin = false;
+                    Toast.makeText(MainActivity.this, "この表示では全画面にできません", Toast.LENGTH_SHORT).show();
+                }
+            };
+            java.lang.reflect.Method m = android.app.Activity.class.getMethod("requestFullscreenMode", int.class, android.os.OutcomeReceiver.class);
+            m.invoke(this, on ? 1 : 0, rcv);
+        } catch (Throwable t) {
+            fsWin = false;
+        }
+    }
 
     private void applyImmersive() {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -594,7 +631,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean isFullscreen() {
-            return immersive;
+            return reallyFullscreen();
         }
 
         @JavascriptInterface
@@ -603,7 +640,9 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     immersive = on;
+                    if (!on) fsWin = false;
                     applyImmersive();
+                    requestWindowFullscreen(on);
                 }
             });
         }

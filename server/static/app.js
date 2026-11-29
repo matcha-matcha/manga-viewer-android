@@ -386,7 +386,7 @@ function displayCard() {
   const fsw = h("input", { type: "checkbox", class: "sw", checked: fullState() });
   fsw.addEventListener("change", () => {
     if (fsw.checked !== fullState()) toggleAppFull();
-    setTimeout(() => { fsw.checked = fullState(); }, 400);
+    setTimeout(() => { fsw.checked = fullState(); }, 1200);
   });
   const fbtn = h("label", { class: "swl" }, fsw);
   return h("div", { class: "card" }, h("h3", null, "📖 表示(この端末のみ)"),
