@@ -207,6 +207,20 @@ public class MainActivity extends Activity {
     private boolean immersive = true;
 
     private void applyImmersive() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            // 新しい方式: ステータスバー・ナビゲーションバー・(デスクトップ表示の)ウィンドウ上部のバーまで隠す
+            getWindow().setDecorFitsSystemWindows(!immersive ? true : false);
+            android.view.WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                if (immersive) {
+                    c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    c.hide(android.view.WindowInsets.Type.systemBars());
+                } else {
+                    c.show(android.view.WindowInsets.Type.systemBars());
+                }
+            }
+            return;
+        }
         if (immersive) {
             getWindow().getDecorView().setSystemUiVisibility(
                     View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
