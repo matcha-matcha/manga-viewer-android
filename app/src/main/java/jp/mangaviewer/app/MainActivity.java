@@ -204,10 +204,10 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------ 全画面(没入モード)
-    @Override
-    public void onWindowFocusChanged(boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) {
+    private boolean immersive = true;
+
+    private void applyImmersive() {
+        if (immersive) {
             getWindow().getDecorView().setSystemUiVisibility(
                     View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                             | View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -215,7 +215,15 @@ public class MainActivity extends Activity {
                             | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                             | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
         }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) applyImmersive();
     }
 
     @Override
@@ -568,6 +576,22 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean isApp() {
             return true;
+        }
+
+        @JavascriptInterface
+        public boolean isFullscreen() {
+            return immersive;
+        }
+
+        @JavascriptInterface
+        public void setFullscreen(final boolean on) {
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    immersive = on;
+                    applyImmersive();
+                }
+            });
         }
 
         @JavascriptInterface

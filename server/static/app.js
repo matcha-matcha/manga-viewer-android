@@ -383,7 +383,9 @@ const pcol = (k) => { const e = h("input", { type: "color", value: prefs[k], sty
 
 
 function displayCard() {
+  const fbtn = h("button", { class: "btn sm", onclick: () => { toggleAppFull(); setTimeout(() => { fbtn.textContent = fullState() ? "全画面を解除する" : "全画面にする"; }, 300); } }, fullState() ? "全画面を解除する" : "全画面にする");
   return h("div", { class: "card" }, h("h3", null, "📖 表示(この端末のみ)"),
+    row("全画面表示", fbtn, "Android(ウィンドウ表示のとき)はウィンドウの最大化ボタンも併用してください。PCは F キーでも切り替えられます"),
     row("見開き/単ページ", sel("mode", [["auto", "自動(PC=見開き / タブレット・スマホ=単ページ)"], ["double", "常に見開き"], ["single", "常に単ページ"]])),
     row("綴じ方向", sel("binding", [["rtl", "右開き(日本のマンガ)"], ["ltr", "左開き"]])),
     row("表紙を単独で表示", pchk("coverAlone"), "見開き時、1ページ目を単独にして以降のペアをずらさない"),
@@ -606,6 +608,11 @@ let noAutoFull = false;
 function toggleFull() {
   if (document.fullscreenElement) { noAutoFull = true; document.exitFullscreen(); }
   else { noAutoFull = false; enterFull(); }
+}
+function fullState() { return window.MangaApp && window.MangaApp.isFullscreen ? !!window.MangaApp.isFullscreen() : !!document.fullscreenElement; }
+function toggleAppFull() {
+  if (window.MangaApp && window.MangaApp.setFullscreen) window.MangaApp.setFullscreen(!window.MangaApp.isFullscreen());
+  else toggleFull();
 }
 function enterFull() {
   const d = document.documentElement;
@@ -898,7 +905,8 @@ function attachEvents() {
     if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && dt < 600) {
       e.preventDefault();
       const f = t.clientX / innerWidth, now = Date.now();
-      if (f > 0.3 && f < 0.7) {   // 中央ダブルタップ=メニュー
+      const dbl = isDouble() && !me.fitw();       // 見開き: 画面を左右の半分に分け、右開きなら 左タップ=進む / 右タップ=戻る
+      if (dbl ? (f > 0.42 && f < 0.58) : (f > 0.3 && f < 0.7)) {   // 中央ダブルタップ=メニュー
         const lt = me.lastTap;
         if (lt && now - lt.t < 400 && Math.abs(lt.x - t.clientX) < 60 && Math.abs(lt.y - t.clientY) < 60) { me.lastTap = null; setBars(!me.barsOn); me.pinned = me.barsOn; }
         else me.lastTap = { t: now, x: t.clientX, y: t.clientY };
@@ -906,7 +914,7 @@ function attachEvents() {
       }
       me.lastTap = null;
       if (me.barsOn) { setBars(false); me.pinned = false; return; }
-      let forward = (f <= 0.3) === rtl();   // 左右端タップ(右開き: 左=進む)
+      let forward = (dbl ? f < 0.5 : f <= 0.3) === rtl();   // 右開き: 左=進む
       if (swapped) forward = !forward;
       forward ? next() : prev();
     }
