@@ -251,9 +251,9 @@ public class MainActivity extends Activity {
             if (c != null) {
                 if (immersive) {
                     c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                    c.hide(android.view.WindowInsets.Type.systemBars());
+                    c.hide(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.captionBar());
                 } else {
-                    c.show(android.view.WindowInsets.Type.systemBars());
+                    c.show(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.captionBar());
                 }
             }
             return;
