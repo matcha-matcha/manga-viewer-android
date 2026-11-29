@@ -383,7 +383,12 @@ const pcol = (k) => { const e = h("input", { type: "color", value: prefs[k], sty
 
 
 function displayCard() {
-  const fbtn = h("button", { class: "btn sm", onclick: () => { toggleAppFull(); setTimeout(() => { fbtn.textContent = fullState() ? "全画面を解除する" : "全画面にする"; }, 300); } }, fullState() ? "全画面を解除する" : "全画面にする");
+  const fsw = h("input", { type: "checkbox", class: "sw", checked: fullState() });
+  fsw.addEventListener("change", () => {
+    if (fsw.checked !== fullState()) toggleAppFull();
+    setTimeout(() => { fsw.checked = fullState(); }, 400);
+  });
+  const fbtn = h("label", { class: "swl" }, fsw);
   return h("div", { class: "card" }, h("h3", null, "📖 表示(この端末のみ)"),
     row("全画面表示", fbtn, "Android(ウィンドウ表示のとき)はウィンドウの最大化ボタンも併用してください。PCは F キーでも切り替えられます"),
     row("見開き/単ページ", sel("mode", [["auto", "自動(PC=見開き / タブレット・スマホ=単ページ)"], ["double", "常に見開き"], ["single", "常に単ページ"]])),
