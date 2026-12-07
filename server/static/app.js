@@ -867,7 +867,7 @@ function attachEvents() {
   me.root.addEventListener("click", e => {
     if (inBars(e.target) || e.button !== 0) return;
     if (Date.now() - (me.dragAt || 0) < 300) return;
-    if (Date.now() - (me.touchAt || 0) < 700) return;
+    if (Date.now() - (me.touchAt || 0) < 1000 || e.pointerType === "touch") return;   // タッチは下のtouchendで処理
     fwd();
   }, sig);
   me.root.addEventListener("contextmenu", e => {
@@ -898,6 +898,7 @@ function attachEvents() {
     if (inBars(e.target)) { t0 = null; return; }
     if (e.touches.length > 1) { t0 = null; me.multi = true; return; }
     me.multi = false;
+    me.touchAt = Date.now();
     const t = e.touches[0];
     t0 = { x: t.clientX, y: t.clientY, t: Date.now() };
     if (me.fitw()) { const st = me.stage; me.eTop = st.scrollTop <= 1; me.eBot = st.scrollTop + st.clientHeight >= st.scrollHeight - 2; }
@@ -924,13 +925,10 @@ function attachEvents() {
       e.preventDefault();
       const f = t.clientX / innerWidth, now = Date.now();
       const dbl = isDouble() && !me.fitw();       // 見開き: 画面を左右の半分に分け、右開きなら 左タップ=進む / 右タップ=戻る
-      if (dbl ? (f > 0.42 && f < 0.58) : (f > 0.3 && f < 0.7)) {   // 中央ダブルタップ=メニュー
-        const lt = me.lastTap;
-        if (lt && now - lt.t < 400 && Math.abs(lt.x - t.clientX) < 60 && Math.abs(lt.y - t.clientY) < 60) { me.lastTap = null; setBars(!me.barsOn); me.pinned = me.barsOn; }
-        else me.lastTap = { t: now, x: t.clientX, y: t.clientY };
+      if (dbl ? (f > 0.42 && f < 0.58) : (f > 0.3 && f < 0.7)) {   // 中央タップ=メニュー
+        setBars(!me.barsOn); me.pinned = me.barsOn;     // 中央タップ=メニューの表示/非表示
         return;
       }
-      me.lastTap = null;
       if (me.barsOn) { setBars(false); me.pinned = false; return; }
       let forward = (dbl ? f < 0.5 : f <= 0.3) === rtl();   // 右開き: 左=進む
       if (swapped) forward = !forward;
