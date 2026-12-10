@@ -775,6 +775,58 @@ def get_cover(rel):
         return data, MIME.get(ext, "image/jpeg")
 
 
+# ---------------------------------------------------------------- 先読み(次の巻・前回の本を先に準備)
+LAST_W = [0]
+PREWARM_Q = []
+PREWARM_SEEN = set()
+PREWARM_EV = threading.Event()
+FIRST_SEEN = set()
+
+
+def log_open(rel, kind, n, sec):
+    try:
+        with open(os.path.join(DATA, "open_times.log"), "a", encoding="utf-8") as f:
+            f.write("%s\t%s\t%dpages\t%.1fs\t%s\n" % (time.strftime("%m-%d %H:%M:%S"), kind, n, sec, rel))
+    except OSError:
+        pass
+
+
+def prewarm(rel):
+    """サーバー側で本を先に展開し、最初の数ページを変換しておく(開いたときすぐ出る)"""
+    rel = (rel or "").replace("\\", "/").strip("/")
+    if not rel or rel in PREWARM_SEEN:
+        return
+    PREWARM_SEEN.add(rel)
+    if len(PREWARM_SEEN) > 400:
+        PREWARM_SEEN.clear()
+    PREWARM_Q.append(rel)
+    PREWARM_EV.set()
+
+
+def prewarm_loop():
+    while True:
+        PREWARM_EV.wait()
+        PREWARM_EV.clear()
+        while PREWARM_Q:
+            rel = PREWARM_Q.pop(0)
+            try:
+                b = get_book(rel)
+                end = time.time() + 600
+                while b.n == 0 and not getattr(b, "done", threading.Event()).is_set() and time.time() < end:
+                    time.sleep(0.2)
+                for i in range(min(3, b.n)):
+                    get_page_data(b, i, LAST_W[0])
+            except Exception:
+                pass
+
+
+def next_volume(rel):
+    try:
+        return api_neighbors({"b": [rel]}).get("next")
+    except Exception:
+        return None
+
+
 # ---------------------------------------------------------------- 読書進捗
 PROGRESS = {}
 PROG_LOCK = threading.Lock()
@@ -1020,6 +1072,11 @@ def api_progress(q, body):
         pg = int(body.get("page", 0))
         PROGRESS[b] = {"p": pg, "l": int(body.get("last", pg)), "t": int(body.get("total", 0)), "ts": time.time()}
         PROG_DIRTY[0] = True
+        tot = PROGRESS[b]["t"]
+    if tot and pg >= tot * 0.5:      # 半分まで読んだら、次の巻をサーバーで先に準備する
+        nx = next_volume(b)
+        if nx:
+            prewarm(nx)
     return {"ok": True}
 
 
@@ -1705,7 +1762,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+        if w:
+            LAST_W[0] = w
+        t0 = time.time()
         data, ct = get_page_data(book, i, w)
+        if book.key not in FIRST_SEEN:
+            FIRST_SEEN.add(book.key)
+            log_open(rel, book.kind, book.n, time.time() - t0)
         self._send(200, data, ct, {"Cache-Control": "private, max-age=604800", "ETag": etag})
 
     def serve_static(self, path):
@@ -1761,7 +1824,16 @@ def init():
     EXTRACT_SEM = threading.Semaphore(int(S["extract_parallel"]))
     cache_root()
     threading.Thread(target=flush_loop, daemon=True).start()
+    threading.Thread(target=prewarm_loop, daemon=True).start()
     threading.Thread(target=lambda: (time.sleep(5), trim_cache()), daemon=True).start()
+    def _resume_warm():
+        time.sleep(3)
+        try:
+            for it in api_recent({}).get("items", [])[:1]:    # 前回の続きの本を先に準備
+                prewarm(it["path"])
+        except Exception:
+            pass
+    threading.Thread(target=_resume_warm, daemon=True).start()
     if S["library_path"] and not INDEX:
         scan_library()
     srv = Server((S["host"], int(S["port"])), Handler)
