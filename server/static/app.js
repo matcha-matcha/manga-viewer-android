@@ -71,7 +71,13 @@ function showLogin() {
 }
 
 /* ---------- ルーター ---------- */
+function keepFull() {   // 巻が変わっても全画面を保つ(ネイティブアプリ用)
+  try {
+    if (window.MangaApp && window.MangaApp.setFullscreen && localStorage.getItem("mv_wantfull") === "1" && !window.MangaApp.isFullscreen()) window.MangaApp.setFullscreen(true);
+  } catch (e) {}
+}
 function route() {
+  keepFull();
   const hash = location.hash || "#/b/";
   const m = hash.match(/^#\/(\w)(?:\/(.*))?$/) || [];
   const kind = m[1] || "b", arg = m[2] || "";
@@ -609,7 +615,7 @@ function leaveReader() {
   flushProgress();
   R.ac.abort();
   R.tk++;
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (!window.MangaApp && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   document.title = "まんがビューワー";
   R = null;
 }
@@ -629,8 +635,10 @@ function toggleFull() {
 }
 function fullState() { return window.MangaApp && window.MangaApp.isFullscreen ? !!window.MangaApp.isFullscreen() : !!document.fullscreenElement; }
 function toggleAppFull() {
-  if (window.MangaApp && window.MangaApp.setFullscreen) window.MangaApp.setFullscreen(!window.MangaApp.isFullscreen());
-  else toggleFull();
+  if (window.MangaApp && window.MangaApp.setFullscreen) {
+    window.MangaApp.setFullscreen(!window.MangaApp.isFullscreen());
+    setTimeout(() => { try { localStorage.setItem("mv_wantfull", fullState() ? "1" : "0"); } catch (e) {} }, 1300);
+  } else toggleFull();
 }
 function enterFull() {
   const d = document.documentElement;
@@ -638,7 +646,7 @@ function enterFull() {
 }
 // Android等: 最初のタッチ操作で自動的に全画面へ(ユーザー操作が必要なため)
 document.addEventListener("touchend", () => {
-  if (prefs.autoFull && !noAutoFull && !document.fullscreenElement && document.fullscreenEnabled && matchMedia("(pointer:coarse)").matches) enterFull();
+  if (!window.MangaApp && prefs.autoFull && !noAutoFull && !document.fullscreenElement && document.fullscreenEnabled && matchMedia("(pointer:coarse)").matches) enterFull();
 }, { passive: true });
 
 function toast(t) {

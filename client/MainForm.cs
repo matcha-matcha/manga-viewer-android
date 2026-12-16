@@ -24,6 +24,7 @@ public class MainForm : Form
     Config cfg = new();
     readonly WebView2 wv = new() { Dock = DockStyle.Fill };
     bool full;
+    bool elemFull;
     FormWindowState prevState;
     Rectangle prevBounds;
     FormBorderStyle prevBorder;
@@ -131,7 +132,12 @@ public class MainForm : Form
                 case "retry": Navigate(); break;
             }
         };
-        c.ContainsFullScreenElementChanged += (s, e) => SetFull(c.ContainsFullScreenElement);
+        c.ContainsFullScreenElementChanged += (s, e) =>
+        {
+            // ページ内の動画などの全画面だけを反映する。アプリの全画面スイッチで入った全画面は、これでは解除しない
+            if (c.ContainsFullScreenElement) { if (!full) { elemFull = true; SetFull(true); } }
+            else if (elemFull) { elemFull = false; SetFull(false); }
+        };
         c.NavigationCompleted += (s, e) =>
         {
             if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && !(c.Source ?? "").StartsWith("about:")) ShowError();
