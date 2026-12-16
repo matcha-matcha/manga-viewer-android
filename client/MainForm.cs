@@ -46,6 +46,17 @@ public class MainForm : Form
   isFullscreen:function(){ return window.__fs===true; },
   setFullscreen:function(on){ post(on?'fsOn':'fsOff'); }
  };
+ // 古い画面(サーバー未更新)でも動くよう、ページ内の全画面をアプリの全画面に置き換える
+ try{
+  Object.defineProperty(document,'fullscreenElement',{get:function(){ return window.__fs?document.documentElement:null; },configurable:true});
+  Object.defineProperty(document,'fullscreenEnabled',{get:function(){ return true; },configurable:true});
+ }catch(e){}
+ Element.prototype.requestFullscreen=function(){ post('fsOn'); return Promise.resolve(); };
+ document.exitFullscreen=function(){
+  var st=''; try{ st=new Error().stack||''; }catch(e){}
+  if(st.indexOf('leaveReader')<0) post('fsOff');     // 巻や画面の移動で自動的に呼ばれる解除は無視
+  return Promise.resolve();
+ };
  window.addEventListener('keydown',function(e){ if(e.key==='F11'){ e.preventDefault(); post('fsToggle'); } },true);
 })();";
 
