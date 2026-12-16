@@ -131,7 +131,9 @@ public class MainForm : Form
                 case "retry": Navigate(); break;
             }
         };
-        // ページ内の全画面(element fullscreen)は使わない。ウィンドウの最大化・全画面は、アプリ側の操作だけで変える
+        // ページ内の全画面表示が始まったらウィンドウも全画面にする。ページ側の全画面が終わっても、ウィンドウは戻さない
+        // (巻の移動などでページ側の全画面が外れても、全画面を保つ。解除は F11 かアプリの全画面スイッチ)
+        c.ContainsFullScreenElementChanged += (s, e) => { if (c.ContainsFullScreenElement) SetFull(true); };
         c.NavigationCompleted += (s, e) =>
         {
             if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && !(c.Source ?? "").StartsWith("about:")) ShowError();
