@@ -366,7 +366,7 @@ function updateCard() {
   check();
   return h("div", { class: "card" }, h("h3", null, "⬆ アップデート"), h("div", { class: "rowcol" }, st),
     h("div", { class: "rowcol", style: "display:flex;gap:10px;flex-wrap:wrap" }, h("button", { class: "btn pri", onclick: install }, "⬆ 更新を確認してインストール"),
-      window.MangaApp && window.MangaApp.checkUpdate ? h("button", { class: "btn sm", onclick: () => window.MangaApp.checkUpdate() }, `📱 スマホアプリの更新を確認${window.MangaApp.appBuild ? " (build " + window.MangaApp.appBuild() + ")" : ""}`) : null),
+      window.MangaApp && window.MangaApp.checkUpdate ? h("button", { class: "btn sm", onclick: () => window.MangaApp.checkUpdate() }, `${window.MangaApp.appName ? "💻 " + window.MangaApp.appName() : "📱 スマホアプリ"}の更新を確認${window.MangaApp.appBuild ? " (build " + window.MangaApp.appBuild() + ")" : ""}`) : null),
     btns,
     h("div", { class: "rowcol" }, h("label", { style: "display:flex;gap:8px;align-items:center" }, autoChk, "サーバー起動時に自動で更新する(exe版)")));
 }
@@ -417,7 +417,7 @@ function displayCard() {
 }
 
 function versionBlock(st) {
-  const appLine = window.MangaApp && window.MangaApp.appBuild ? `スマホアプリ: build ${window.MangaApp.appBuild()}` : "表示画面: サーバーと同じ版(自動で最新になります)";
+  const appLine = window.MangaApp && window.MangaApp.appBuild ? `${window.MangaApp.appName ? window.MangaApp.appName() : "スマホアプリ"}: build ${window.MangaApp.appBuild()}` : "表示画面: サーバーと同じ版(自動で最新になります)";
   const out = h("div", { class: "stat" }, appLine, h("br"), `サーバー: v${st.version}${st.build ? " (build " + st.build + ")" : ""}`);
   const hasApp = window.MangaApp && window.MangaApp.checkUpdate;
   const btn = hasApp ? h("button", { class: "btn pri", onclick: () => window.MangaApp.checkUpdate() }, "最新のプログラムを確認") : null;    // アプリの更新だけ。サーバーの更新はサーバーPC側で行う

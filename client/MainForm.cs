@@ -1,0 +1,235 @@
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace MangaViewerClient;
+
+public class Config
+{
+    public string Server { get; set; } = "";
+    public int X { get; set; } = -1;
+    public int Y { get; set; } = -1;
+    public int W { get; set; } = 1100;
+    public int H { get; set; } = 800;
+    public bool Max { get; set; }
+}
+
+public class MainForm : Form
+{
+    static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MangaViewerClient");
+    static readonly string CfgPath = Path.Combine(Dir, "config.json");
+    const string Repo = "matcha-matcha/manga-viewer-android";
+
+    Config cfg = new();
+    readonly WebView2 wv = new() { Dock = DockStyle.Fill };
+    bool full;
+    FormWindowState prevState;
+    Rectangle prevBounds;
+    FormBorderStyle prevBorder;
+
+    public static int Build
+    {
+        get { try { return Assembly.GetExecutingAssembly().GetName().Version.Revision; } catch { return 0; } }
+    }
+
+    const string Js = @"
+(function(){
+ if (window.MangaApp) return;
+ var post=function(m){ try{ window.chrome.webview.postMessage(m); }catch(e){} };
+ window.__fs = false;
+ window.MangaApp = {
+  appName:function(){ return 'Windowsクライアント'; },
+  appBuild:function(){ return __BUILD__; },
+  changeServer:function(){ post('changeServer'); },
+  checkUpdate:function(){ post('checkUpdate'); },
+  isFullscreen:function(){ return window.__fs===true; },
+  setFullscreen:function(on){ post(on?'fsOn':'fsOff'); }
+ };
+ window.addEventListener('keydown',function(e){ if(e.key==='F11'){ e.preventDefault(); post('fsToggle'); } },true);
+})();";
+
+    public MainForm()
+    {
+        Text = "まんがビューワー";
+        try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath); } catch { }
+        BackColor = Color.Black;
+        StartPosition = FormStartPosition.Manual;
+        LoadConfig();
+        var wa = Screen.PrimaryScreen.WorkingArea;
+        int w = Math.Max(480, Math.Min(cfg.W, wa.Width)), h = Math.Max(360, Math.Min(cfg.H, wa.Height));
+        int x = cfg.X >= 0 ? cfg.X : wa.Left + (wa.Width - w) / 2, y = cfg.Y >= 0 ? cfg.Y : wa.Top + (wa.Height - h) / 2;
+        var r = new Rectangle(x, y, w, h);
+        if (!Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(r))) r = new Rectangle(wa.Left + 40, wa.Top + 40, w, h);
+        Bounds = r;
+        if (cfg.Max) WindowState = FormWindowState.Maximized;
+        Controls.Add(wv);
+        Shown += async (s, e) => await InitAsync();
+        FormClosing += (s, e) => SaveConfig();
+    }
+
+    void LoadConfig()
+    {
+        try { if (File.Exists(CfgPath)) cfg = JsonSerializer.Deserialize<Config>(File.ReadAllText(CfgPath)) ?? new Config(); }
+        catch { cfg = new Config(); }
+    }
+
+    void SaveConfig()
+    {
+        try
+        {
+            if (!full)
+            {
+                var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                cfg.X = b.X; cfg.Y = b.Y; cfg.W = b.Width; cfg.H = b.Height;
+                cfg.Max = WindowState == FormWindowState.Maximized;
+            }
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(CfgPath, JsonSerializer.Serialize(cfg));
+        }
+        catch { }
+    }
+
+    static string NormalizeUrl(string s)
+    {
+        s = (s ?? "").Trim();
+        if (s.Length == 0) return "";
+        if (!s.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = "http://" + s;
+        if (!s.EndsWith("/")) s += "/";
+        return s;
+    }
+
+    async Task InitAsync()
+    {
+        try
+        {
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Dir, "webview"));
+            await wv.EnsureCoreWebView2Async(env);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("表示部品(WebView2)を起動できません。\nWindowsを最新にするか、Microsoft Edge WebView2 ランタイムを入れてください。\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Close();
+            return;
+        }
+        var c = wv.CoreWebView2;
+        c.Settings.AreDefaultContextMenusEnabled = false;
+        c.Settings.IsZoomControlEnabled = false;
+        c.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        c.Settings.IsStatusBarEnabled = false;
+        await c.AddScriptToExecuteOnDocumentCreatedAsync(Js.Replace("__BUILD__", Build.ToString()));
+        c.WebMessageReceived += async (s, e) =>
+        {
+            string m; try { m = e.TryGetWebMessageAsString(); } catch { return; }
+            switch (m)
+            {
+                case "changeServer": ChooseServer(); break;
+                case "checkUpdate": await CheckUpdateAsync(); break;
+                case "fsOn": SetFull(true); break;
+                case "fsOff": SetFull(false); break;
+                case "fsToggle": SetFull(!full); break;
+                case "retry": Navigate(); break;
+            }
+        };
+        c.ContainsFullScreenElementChanged += (s, e) => SetFull(c.ContainsFullScreenElement);
+        c.NavigationCompleted += (s, e) =>
+        {
+            if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && !(c.Source ?? "").StartsWith("about:")) ShowError();
+            else _ = c.ExecuteScriptAsync("window.__fs=" + (full ? "true" : "false"));
+        };
+        c.NewWindowRequested += (s, e) => { e.Handled = true; };
+        if (string.IsNullOrWhiteSpace(cfg.Server) && !ChooseServer(true)) { Close(); return; }
+        Navigate();
+    }
+
+    void Navigate()
+    {
+        var u = NormalizeUrl(cfg.Server);
+        if (u.Length == 0) { ChooseServer(); return; }
+        try { wv.CoreWebView2.Navigate(u); } catch { ShowError(); }
+    }
+
+    void ShowError()
+    {
+        var html = "<meta charset='utf-8'><body style='background:#111;color:#eee;font:16px sans-serif;text-align:center;padding-top:15vh'>" +
+                   "<h2>サーバーにつながりません</h2><p>" + System.Net.WebUtility.HtmlEncode(cfg.Server) + "</p>" +
+                   "<p>サーバーのPCが起動しているか、同じネットワークにいるか確認してください。</p>" +
+                   "<p><button style='font-size:18px;padding:10px 24px' onclick=\"chrome.webview.postMessage('retry')\">もう一度つなぐ</button> " +
+                   "<button style='font-size:18px;padding:10px 24px' onclick=\"chrome.webview.postMessage('changeServer')\">サーバーを選び直す</button></p>";
+        wv.CoreWebView2.NavigateToString(html);
+    }
+
+    bool ChooseServer(bool first = false)
+    {
+        using var dlg = new ServerDialog(cfg.Server);
+        if (dlg.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dlg.Result)) return false;
+        cfg.Server = dlg.Result;
+        SaveConfig();
+        if (!first) Navigate();
+        return true;
+    }
+
+    void SetFull(bool on)
+    {
+        if (on == full) return;
+        full = on;
+        if (on)
+        {
+            prevState = WindowState;
+            prevBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            prevBorder = FormBorderStyle;
+            var b = Screen.FromControl(this).Bounds;
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = FormBorderStyle.None;
+            TopMost = true;
+            Bounds = b;
+        }
+        else
+        {
+            TopMost = false;
+            FormBorderStyle = prevBorder;
+            WindowState = FormWindowState.Normal;
+            Bounds = prevBounds;
+            if (prevState == FormWindowState.Maximized) WindowState = FormWindowState.Maximized;
+        }
+        try { _ = wv.CoreWebView2?.ExecuteScriptAsync("window.__fs=" + (on ? "true" : "false")); } catch { }
+    }
+
+    async Task CheckUpdateAsync()
+    {
+        try
+        {
+            using var hc = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            hc.DefaultRequestHeaders.UserAgent.ParseAdd("MangaViewerClient");
+            var js = await hc.GetStringAsync($"https://api.github.com/repos/{Repo}/releases?per_page=30");
+            using var doc = JsonDocument.Parse(js);
+            int best = 0; string url = null;
+            foreach (var r in doc.RootElement.EnumerateArray())
+            {
+                var tag = r.GetProperty("tag_name").GetString() ?? "";
+                if (!tag.StartsWith("client-") || !int.TryParse(tag.Substring(7), out var n) || n <= best) continue;
+                foreach (var a in r.GetProperty("assets").EnumerateArray())
+                    if (a.GetProperty("name").GetString() == "MangaViewerClient.exe") { best = n; url = a.GetProperty("browser_download_url").GetString(); }
+            }
+            if (url == null) { MessageBox.Show(this, "更新情報が見つかりませんでした。", Text); return; }
+            if (best <= Build) { MessageBox.Show(this, $"最新版です (build {Build})。", Text); return; }
+            if (MessageBox.Show(this, $"新しいバージョン (build {best}) があります。\n今のバージョン: build {Build}\n\n更新しますか?(自動で再起動します)", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            var tmp = Path.Combine(Path.GetTempPath(), "MangaViewerClient_new.exe");
+            using (var resp = await hc.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+            {
+                resp.EnsureSuccessStatusCode();
+                await using var fs = File.Create(tmp);
+                await resp.Content.CopyToAsync(fs);
+            }
+            var exe = Environment.ProcessPath;
+            var bat = Path.Combine(Path.GetTempPath(), "MangaViewerClient_update.bat");
+            File.WriteAllText(bat,
+                "@echo off\r\ntimeout /t 2 /nobreak >nul\r\n:retry\r\ncopy /y \"" + tmp + "\" \"" + exe + "\" >nul 2>&1\r\nif errorlevel 1 (\r\n timeout /t 1 /nobreak >nul\r\n goto retry\r\n)\r\nstart \"\" \"" + exe + "\"\r\ndel \"" + tmp + "\"\r\ndel \"%~f0\"\r\n",
+                System.Text.Encoding.Default);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { CreateNoWindow = true, UseShellExecute = false });
+            SaveConfig();
+            Application.Exit();
+        }
+        catch (Exception ex) { MessageBox.Show(this, "更新の確認に失敗しました。\n" + ex.Message, Text); }
+    }
+}
