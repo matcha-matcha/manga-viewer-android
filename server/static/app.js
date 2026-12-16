@@ -630,6 +630,7 @@ function closeReader() {
 
 let noAutoFull = false;
 function toggleFull() {
+  if (window.MangaApp && window.MangaApp.setFullscreen) return toggleAppFull();   // アプリでは、ページ内の全画面ではなくアプリの全画面を使う
   if (document.fullscreenElement) { noAutoFull = true; document.exitFullscreen(); }
   else { noAutoFull = false; enterFull(); }
 }

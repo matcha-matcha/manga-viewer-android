@@ -24,7 +24,6 @@ public class MainForm : Form
     Config cfg = new();
     readonly WebView2 wv = new() { Dock = DockStyle.Fill };
     bool full;
-    bool elemFull;
     FormWindowState prevState;
     Rectangle prevBounds;
     FormBorderStyle prevBorder;
@@ -132,12 +131,7 @@ public class MainForm : Form
                 case "retry": Navigate(); break;
             }
         };
-        c.ContainsFullScreenElementChanged += (s, e) =>
-        {
-            // ページ内の動画などの全画面だけを反映する。アプリの全画面スイッチで入った全画面は、これでは解除しない
-            if (c.ContainsFullScreenElement) { if (!full) { elemFull = true; SetFull(true); } }
-            else if (elemFull) { elemFull = false; SetFull(false); }
-        };
+        // ページ内の全画面(element fullscreen)は使わない。ウィンドウの最大化・全画面は、アプリ側の操作だけで変える
         c.NavigationCompleted += (s, e) =>
         {
             if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && !(c.Source ?? "").StartsWith("about:")) ShowError();
@@ -198,7 +192,7 @@ public class MainForm : Form
             Bounds = prevBounds;
             if (prevState == FormWindowState.Maximized) WindowState = FormWindowState.Maximized;
         }
-        try { _ = wv.CoreWebView2?.ExecuteScriptAsync("window.__fs=" + (on ? "true" : "false")); } catch { }
+        try { _ = wv.CoreWebView2?.ExecuteScriptAsync("window.__fs=" + (on ? "true" : "false") + ";try{localStorage.setItem('mv_wantfull','" + (on ? "1" : "0") + "')}catch(e){}"); } catch { }
     }
 
     async Task CheckUpdateAsync()
