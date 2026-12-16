@@ -24,6 +24,8 @@ public class MainForm : Form
     Config cfg = new();
     readonly WebView2 wv = new() { Dock = DockStyle.Fill };
     bool full;
+    TopBar bar;
+    readonly System.Windows.Forms.Timer edgeTimer = new() { Interval = 120 };
     FormWindowState prevState;
     Rectangle prevBounds;
     FormBorderStyle prevBorder;
@@ -75,6 +77,9 @@ public class MainForm : Form
         Bounds = r;
         if (cfg.Max) WindowState = FormWindowState.Maximized;
         Controls.Add(wv);
+        bar = new TopBar(() => { HideBar(); WindowState = FormWindowState.Minimized; }, () => SetFull(false), () => Close());
+        edgeTimer.Tick += (s2, e2) => EdgeTick();
+        edgeTimer.Start();
         Shown += async (s, e) => await InitAsync();
         FormClosing += (s, e) => SaveConfig();
     }
@@ -182,10 +187,29 @@ public class MainForm : Form
         return true;
     }
 
+    void HideBar() { if (bar != null && bar.Visible) bar.Hide(); }
+
+    void EdgeTick()
+    {
+        if (!full || WindowState == FormWindowState.Minimized) { HideBar(); return; }
+        var p = Cursor.Position;
+        var scr = Screen.FromControl(this).Bounds;
+        if (!bar.Visible)
+        {
+            if (p.Y <= scr.Top + 1 && p.X >= scr.Left && p.X < scr.Right)
+            {
+                bar.Bounds = new Rectangle(scr.Left, scr.Top, scr.Width, 40);
+                bar.Show();
+            }
+        }
+        else if (p.Y > scr.Top + bar.Height + 8) HideBar();
+    }
+
     void SetFull(bool on)
     {
         if (on == full) return;
         full = on;
+        if (!on) HideBar();
         if (on)
         {
             prevState = WindowState;
