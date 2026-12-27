@@ -13,6 +13,7 @@ public class Config
     public int W { get; set; } = 1100;
     public int H { get; set; } = 800;
     public bool Max { get; set; }
+    public bool Full { get; set; }
 }
 
 public class MainForm : Form
@@ -24,6 +25,8 @@ public class MainForm : Form
     Config cfg = new();
     readonly WebView2 wv = new() { Dock = DockStyle.Fill };
     bool full;
+    bool wasMax;          // 最小化する前が最大化だったか
+    string scriptId;
     TopBar bar;
     readonly System.Windows.Forms.Timer edgeTimer = new() { Interval = 120 };
     FormWindowState prevState;
@@ -39,7 +42,9 @@ public class MainForm : Form
 (function(){
  if (window.MangaApp) return;
  var post=function(m){ try{ window.chrome.webview.postMessage(m); }catch(e){} };
- window.__fs = false;
+ window.__fs = __FULL__;
+ // 起動して最初に開いたときだけ、画面側の全画面の記憶をアプリの状態に合わせる
+ try{ if(!sessionStorage.getItem('mv_fsinit')){ sessionStorage.setItem('mv_fsinit','1'); localStorage.setItem('mv_wantfull', window.__fs?'1':'0'); } }catch(e){}
  window.MangaApp = {
   appName:function(){ return 'Windowsクライアント'; },
   appBuild:function(){ return __BUILD__; },
@@ -69,9 +74,10 @@ public class MainForm : Form
         BackColor = Color.Black;
         StartPosition = FormStartPosition.Manual;
         LoadConfig();
-        var wa = Screen.PrimaryScreen.WorkingArea;
+        bool saved = !(cfg.X == -1 && cfg.Y == -1);      // -1,-1 = まだ記憶なし(左や上のモニターでは負の値になる)
+        var wa = (saved ? Screen.FromRectangle(new Rectangle(cfg.X, cfg.Y, cfg.W, cfg.H)) : Screen.PrimaryScreen).WorkingArea;
         int w = Math.Max(480, Math.Min(cfg.W, wa.Width)), h = Math.Max(360, Math.Min(cfg.H, wa.Height));
-        int x = cfg.X >= 0 ? cfg.X : wa.Left + (wa.Width - w) / 2, y = cfg.Y >= 0 ? cfg.Y : wa.Top + (wa.Height - h) / 2;
+        int x = saved ? cfg.X : wa.Left + (wa.Width - w) / 2, y = saved ? cfg.Y : wa.Top + (wa.Height - h) / 2;
         var r = new Rectangle(x, y, w, h);
         if (!Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(r))) r = new Rectangle(wa.Left + 40, wa.Top + 40, w, h);
         Bounds = r;
@@ -80,7 +86,8 @@ public class MainForm : Form
         bar = new TopBar(() => { HideBar(); WindowState = FormWindowState.Minimized; }, () => SetFull(false), () => Close());
         edgeTimer.Tick += (s2, e2) => EdgeTick();
         edgeTimer.Start();
-        Shown += async (s, e) => await InitAsync();
+        Resize += (s, e) => { if (!full && WindowState != FormWindowState.Minimized) wasMax = WindowState == FormWindowState.Maximized; };
+        Shown += async (s, e) => { if (cfg.Full) SetFull(true); await InitAsync(); };
         FormClosing += (s, e) => SaveConfig();
     }
 
@@ -94,12 +101,12 @@ public class MainForm : Form
     {
         try
         {
-            if (!full)
-            {
-                var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-                cfg.X = b.X; cfg.Y = b.Y; cfg.W = b.Width; cfg.H = b.Height;
-                cfg.Max = WindowState == FormWindowState.Maximized;
-            }
+            // 全画面のときは、全画面にする前の位置・大きさも一緒に覚える(解除したときに戻れるように)
+            var b = full ? prevBounds : WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            cfg.X = b.X; cfg.Y = b.Y; cfg.W = b.Width; cfg.H = b.Height;
+            cfg.Max = full ? prevState == FormWindowState.Maximized
+                    : WindowState == FormWindowState.Maximized || (WindowState == FormWindowState.Minimized && wasMax);
+            cfg.Full = full;
             Directory.CreateDirectory(Dir);
             File.WriteAllText(CfgPath, JsonSerializer.Serialize(cfg));
         }
@@ -124,7 +131,7 @@ public class MainForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show("表示部品(WebView2)を起動できません。\nWindowsを最新にするか、Microsoft Edge WebView2 ランタイムを入れてください。\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, "表示部品(WebView2)を起動できません。\nWindowsを最新にするか、Microsoft Edge WebView2 ランタイムを入れてください。\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
             return;
         }
@@ -133,7 +140,6 @@ public class MainForm : Form
         c.Settings.IsZoomControlEnabled = false;
         c.Settings.AreBrowserAcceleratorKeysEnabled = false;
         c.Settings.IsStatusBarEnabled = false;
-        await c.AddScriptToExecuteOnDocumentCreatedAsync(Js.Replace("__BUILD__", Build.ToString()));
         c.WebMessageReceived += async (s, e) =>
         {
             string m; try { m = e.TryGetWebMessageAsString(); } catch { return; }
@@ -160,11 +166,18 @@ public class MainForm : Form
         Navigate();
     }
 
-    void Navigate()
+    async void Navigate()
     {
         var u = NormalizeUrl(cfg.Server);
         if (u.Length == 0) { ChooseServer(); return; }
-        try { wv.CoreWebView2.Navigate(u); } catch { ShowError(); }
+        try
+        {
+            var c = wv.CoreWebView2;
+            if (scriptId != null) c.RemoveScriptToExecuteOnDocumentCreated(scriptId);
+            scriptId = await c.AddScriptToExecuteOnDocumentCreatedAsync(Js.Replace("__BUILD__", Build.ToString()).Replace("__FULL__", full ? "true" : "false"));
+            c.Navigate(u);
+        }
+        catch { ShowError(); }
     }
 
     void ShowError()
