@@ -20,9 +20,10 @@ public class TopBar : Form
             Font = new Font("Yu Gothic UI", 10f),
         };
         Controls.Add(title);
-        Controls.Add(Btn("✕", close, true));
-        Controls.Add(Btn("❐", restore, false));
+        // Dock=Right は後から追加したものほど右に並ぶ。Windows標準の「最小化・元に戻す・閉じる」の順にする
         Controls.Add(Btn("—", minimize, false));
+        Controls.Add(Btn("❐", restore, false));
+        Controls.Add(Btn("✕", close, true));
         title.SendToBack();
     }
 
