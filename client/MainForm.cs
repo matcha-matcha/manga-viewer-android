@@ -83,7 +83,7 @@ public class MainForm : Form
         Bounds = r;
         if (cfg.Max) WindowState = FormWindowState.Maximized;
         Controls.Add(wv);
-        bar = new TopBar(() => { HideBar(); WindowState = FormWindowState.Minimized; }, () => SetFull(false), () => Close());
+        bar = new TopBar(() => { HideBar(); WindowState = FormWindowState.Minimized; }, () => SetFull(false), () => Close()) { Owner = this };
         edgeTimer.Tick += (s2, e2) => EdgeTick();
         edgeTimer.Start();
         Resize += (s, e) => { if (!full && WindowState != FormWindowState.Minimized) wasMax = WindowState == FormWindowState.Maximized; };
@@ -202,9 +202,13 @@ public class MainForm : Form
 
     void HideBar() { if (bar != null && bar.Visible) bar.Hide(); }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+
     void EdgeTick()
     {
         if (!full || WindowState == FormWindowState.Minimized) { HideBar(); return; }
+        var fg = GetForegroundWindow();
+        if (fg != Handle && !(bar.Visible && fg == bar.Handle)) { HideBar(); return; }   // ほかのアプリを使っている間はバーを出さない
         var p = Cursor.Position;
         var scr = Screen.FromControl(this).Bounds;
         if (!bar.Visible)
@@ -231,12 +235,10 @@ public class MainForm : Form
             var b = Screen.FromControl(this).Bounds;
             WindowState = FormWindowState.Normal;
             FormBorderStyle = FormBorderStyle.None;
-            TopMost = true;
             Bounds = b;
         }
         else
         {
-            TopMost = false;
             FormBorderStyle = prevBorder;
             WindowState = FormWindowState.Normal;
             Bounds = prevBounds;
